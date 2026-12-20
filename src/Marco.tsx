@@ -140,7 +140,7 @@ export function Marco({ cuenta }: { cuenta: Cuenta }) {
       {fila("ajustes")}
     </nav>
     <main className="hoja">
-      <AppContext.Provider value={{ cuenta, puede, bandeja, ir, aparte }}>
+      <AppContext.Provider value={{ cuenta, puede, permisos, bandeja, ir, aparte }}>
         {pagina()}
       </AppContext.Provider>
     </main>

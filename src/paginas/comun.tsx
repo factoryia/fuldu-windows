@@ -10,6 +10,8 @@ import type { Seccion } from "../Marco";
 export interface App {
   cuenta: Cuenta;
   puede: (permiso: string) => boolean;
+  /** Los permisos de quien entró (vacío mientras se leen). */
+  permisos: string[];
   bandeja: Bandeja;
   /** `aparte` es la pestaña de la pagina a la que se llega ("pedidos", "plan"). */
   ir: (s: Seccion, aparte?: string) => void;

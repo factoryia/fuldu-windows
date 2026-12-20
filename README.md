@@ -13,6 +13,7 @@ Equipo, Notificaciones, PQRS, Sedes, Vacantes, Reservas, Tienda (catálogo, inve
 - «Continuar con Google» abre el navegador. Falta autorizar `http://127.0.0.1:47823/vuelta` en el cliente OAuth de Google Cloud.
 
 ## Distinto de la app de Mac
+- Llamadas de Duu (en Tareas programadas): se arman igual que en el iPhone, pero solo se guardan en este computador. El celular no las recibe hasta que el servidor las guarde y las avise.
 - Usa solo Claude (no OpenAI ni NVIDIA) y solo la pantalla principal; no abre el navegador ni los archivos por su cuenta.
 - No están el Duu flotante ni hablarle por voz.
 - Importar lee Excel (.xlsx), CSV, JSON y celdas pegadas; no PDF, páginas ni texto suelto, y no trae fotos.

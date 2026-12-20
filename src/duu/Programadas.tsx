@@ -5,6 +5,7 @@ import { Confirmar, Ventana } from "../bandeja/comunes";
 import { Campo, Casilla, Nada, Pagina, Selector, cuando } from "../paginas/comun";
 import { HORARIO, textoDeHorario, type Horario } from "./horario";
 import type { Tarea, Tareas } from "./tareas";
+import { Llamadas } from "./Llamadas";
 import { AjustesDeIA } from "./AjustesDeIA";
 import { claveDeIA } from "./agente";
 
@@ -30,6 +31,7 @@ export function Programadas({ t, puede }: { t: Tareas; puede: boolean }) {
           {!x.activa ? "Pausada" : ultima?.estado === "corriendo" ? "Trabajando" : ultima?.estado === "fallo" ? "No pudo" : ultima && !ultima.vista ? "Nuevo" : "Activa"}</span>
       </button>;
     })}</div>}
+    <Llamadas />
     <AjustesDeIA />
     {tarea && !editando && <Detalle t={t} tarea={tarea} cerrar={() => setAbierta(null)} editar={() => setEditando(tarea)} />}
     {editando && <Editor tarea={editando} cerrar={() => setEditando(null)} guardar={(x) => { t.guardar(x); setEditando(null); }} />}

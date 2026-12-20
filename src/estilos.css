@@ -534,3 +534,20 @@ button.renglon:hover, button.tarjeta:hover { transform: translateY(-1px); }
 .cambiar-foto { cursor: pointer; }
 .adjunto-listo.grabando i { width: 10px; height: 10px; border-radius: 9px; background: #e5484d; animation: latir 1s infinite alternate; }
 @keyframes latir { to { opacity: .25; } }
+
+/* Paquetes de permiso */
+.paquetes { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+.arbol { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow: auto; }
+.area { padding: 0; } .area > .fila { padding: 10px 12px; }
+.area-cabeza { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; color: inherit; cursor: pointer; }
+.area-cabeza small { margin-left: auto; }
+.secciones { border-top: 1px solid var(--linea, #0001); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.seccion-permisos .fila { gap: 6px; font-size: 12.5px; }
+.seccion-permisos .especial { padding-left: 26px; margin-top: 4px; }
+.operacion { width: 104px; flex: none; }
+.marca { width: 18px; height: 18px; flex: none; display: inline-grid; place-items: center; border: 1.5px solid #8a8f98; border-radius: 5px; background: none; color: #fff; padding: 0; }
+.marca.todos, .marca.algunos { background: var(--azul, #2f6fed); border-color: var(--azul, #2f6fed); }
+button.marca:disabled { opacity: .45; }
+.permiso { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px; border-radius: 7px; border: 0; background: none; color: inherit; font-size: 12px; cursor: pointer; transition: background .15s; }
+.permiso.puesta { background: color-mix(in srgb, var(--azul, #2f6fed) 12%, transparent); }
+.permiso:disabled { opacity: .5; cursor: default; }

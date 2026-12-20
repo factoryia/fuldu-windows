@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Confirmar, Ventana } from "../bandeja/comunes";
+import { SeccionDePaquetes, type Disponibles, type Paquete } from "./Paquetes";
 import { Campo, Cargando, Falla, Pagina, Selector, useApp, useDato, useServidor } from "./comun";
 
 interface Integrante { id: string; name: string; email: string; role: string; jobTitle?: string; enabled: boolean; packId?: string; packName?: string }
@@ -12,7 +13,8 @@ export function Equipo() {
   const s = useServidor();
   const [equipo, volver] = useDato<Integrante[]>(s, `${s.base}/team`);
   // Sin permiso para verlos, se invita sin paquete.
-  const [paquetes] = useDato<{ id: string; name: string }[]>(useServidor(), `${s.base}/packs`);
+  const [paquetes, volverPaquetes] = useDato<Paquete[]>(useServidor(), `${s.base}/packs`);
+  const [disponibles] = useDato<Disponibles>(useServidor(), puede("GET_PAQUETES") ? `${s.base}/packs/permissions` : null);
   const [invitando, setInvitando] = useState(false);
   const [quitando, setQuitando] = useState<Integrante | null>(null);
 
@@ -40,6 +42,7 @@ export function Equipo() {
       </div>;
     })}</div>}
 
+    {puede("GET_PAQUETES") && paquetes && <SeccionDePaquetes paquetes={paquetes} disponibles={disponibles} volver={() => { void volverPaquetes(); void volver(); }} />}
     {quitando && <Confirmar titulo={`¿Quitarle el acceso a ${quitando.name}?`} detalle="No podrá entrar hasta que le devuelvas el acceso." accion="Quitar acceso"
       cerrar={() => setQuitando(null)} hacer={() => void cambiar(`${s.base}/team/${quitando.id}/disable`, "POST")} />}
     {invitando && <Invitacion paquetes={paquetes ?? []} cerrar={() => setInvitando(false)} listo={() => { setInvitando(false); void volver(); }} />}
