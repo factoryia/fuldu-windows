@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { enVivoUrl, Fallo, pedir } from "../api";
 import { vencio, type Cuenta } from "../sesion";
+import { sonar } from "./local";
 import type { Agente, Canal, Conteos, Conversacion, Documento, Etiqueta, Mensaje, Plantilla, Rapida } from "./tipos";
 
 interface Pagina { items: Conversacion[]; hasMore: boolean; counts?: Conteos }
@@ -165,7 +166,10 @@ export function useBandeja(cuenta: Cuenta, visible: boolean) {
         if (!vivo) return;
         canal = new WebSocket(enVivoUrl(ticket));
         canal.onopen = () => { espera = 2000; setEnVivo(true); };
-        canal.onmessage = () => { clearTimeout(junto); junto = setTimeout(() => void refrescarRef.current(), 400); };
+        canal.onmessage = (e) => {
+          try { if (JSON.parse(e.data).kind === "inbound") sonar(); } catch { /* aviso sin detalle */ }
+          clearTimeout(junto);
+          junto = setTimeout(() => void refrescarRef.current(), 400); };
         canal.onclose = () => { setEnVivo(false); otraVez(); };
       } catch { otraVez(); }
     }
@@ -181,12 +185,16 @@ export function useBandeja(cuenta: Cuenta, visible: boolean) {
 
   useEffect(() => { if (visible) void refrescarRef.current(); }, [visible]);
 
+  const recargarEtiquetas = useCallback(() => { api<Etiqueta[]>("/api/tags").then(setEtiquetas).catch(() => {}); }, [api]);
+
+  const recargarCanales = useCallback(() => { if (negocio) api<Canal[]>(`/api/businesses/${negocio}/channels`).then(setCanales).catch(() => {}); }, [api, negocio]);
+
   useEffect(() => {
-    api<Etiqueta[]>("/api/tags").then(setEtiquetas).catch(() => {});
+    recargarEtiquetas();
     if (!negocio) return;
-    api<Canal[]>(`/api/businesses/${negocio}/channels`).then(setCanales).catch(() => {});
+    recargarCanales();
     api<{ id: string; name: string }[]>(`/api/businesses/${negocio}/team`).then(setEquipo).catch(() => {});
-  }, [api, negocio]);
+  }, [api, negocio, recargarEtiquetas, recargarCanales]);
 
   /** Pinta el cambio ya y lo manda despues; si el servidor lo rechaza, se vuelve a pedir. */
   async function alInstante(id: string, cambio: Partial<Conversacion>, envio: () => Promise<unknown>) {
@@ -217,6 +225,12 @@ export function useBandeja(cuenta: Cuenta, visible: boolean) {
     cargarAnteriores, cargandoHilo, agente, etiquetas, canales, equipo, aviso, setAviso, enVivo, enviando, borradores,
     protegido, setProtegido, refrescar, marcarLeidas, api, miId: cuenta.userId, negocio,
     set permiso(v: boolean) { puedeMarcar.current = v; },
+    recargarEtiquetas, recargarCanales,
+    /** Abre un chat del que solo se sabe el numero (desde un aviso o una nota). */
+    async abrirPorId(id: string) {
+      try { void abrir(await api<Conversacion>(`/api/inbox/conversations/${id}`)); return true; }
+      catch (e) { fallo(e); return false; }
+    },
 
     /** `true` si salio; si no, el texto vuelve a la caja. */
     async enviar(texto: string, nota: boolean, correo: Record<string, string> = {}) {
@@ -309,6 +323,23 @@ export function useBandeja(cuenta: Cuenta, visible: boolean) {
         if (idAbierto.current === c.id) { setMensajes([]); setHayAnteriores(false); }
         await refrescarLista();
       } catch (e) { fallo(e); }
+    },
+    async sincronizarRedes() {
+      setAviso("Trayendo conversaciones de Instagram y Messenger…");
+      try {
+        await api(`/api/inbox/conversations/import?businessId=${negocio}`, "POST");
+        await refrescar();
+        setAviso("Conversaciones sincronizadas.");
+      } catch (e) { fallo(e); }
+    },
+    /** `null` si salio; si no, lo que paso. */
+    async escribirCorreo(to: string, subject: string, content: string, cc: string) {
+      try {
+        const nueva = await api<Conversacion>("/api/inbox/compose", "POST", { to, subject, content, ...(cc ? { cc } : {}) });
+        await refrescarLista().catch(() => {});
+        void abrir(nueva);
+        return null;
+      } catch (e) { return e instanceof Fallo ? e.message : "No se pudo enviar."; }
     },
     cargarRapidas: () => api<Rapida[]>(`/api/businesses/${negocio}/quick-replies?scope=INBOX`),
     cargarPlantillas: () => api<Plantilla[]>(`/api/businesses/${negocio}/templates`).then((l) => l.filter((p) => p.usable)),

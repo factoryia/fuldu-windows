@@ -3,17 +3,25 @@
 La app de Mac (`../fuldu-app`) rehecha con Tauri + React, con el mismo diseño.
 
 ## Listo
-Ingreso (correo, dos pasos, olvidé la contraseña, crear cuenta), menú lateral, Inicio con Duu y la Bandeja
-(lista, filtros, chat, responder, notas, adjuntos, respuestas guardadas, plantillas, documentos, ficha y avisos en vivo).
+Todas las secciones del menú: ingreso, Inicio con Duu e historial, Bandeja (incluye notas de voz, correo nuevo, selección,
+sincronizar redes, foto del contacto y sonido), Canales, Seguimiento, Notas, Agentes, Tareas programadas, Complementos,
+Equipo, Notificaciones, PQRS, Sedes, Vacantes, Reservas, Tienda (catálogo, inventario, promociones, importar y «Mi página») y Ajustes.
 
-De la bandeja todavía no: grabar notas de voz, correo nuevo, seleccionar varios chats, sincronizar Instagram/Messenger,
-foto propia del contacto, sonido al llegar un mensaje y los ajustes de la bandeja (canales).
+## Control del computador y entrada con Google
+- En Tareas programadas se pega la clave de Claude. Con ella Duu puede usar la pantalla, el ratón y el teclado
+  (desde Inicio o en una tarea), preguntando antes. Abrir fuldu lo detiene. Código: `src/duu/agente.ts` y `src-tauri/src/equipo.rs`.
+- «Continuar con Google» abre el navegador. Falta autorizar `http://127.0.0.1:47823/vuelta` en el cliente OAuth de Google Cloud.
 
-Sin probar: los avisos en vivo y la subida de archivos contra el servidor real desde la app instalada.
+## Distinto de la app de Mac
+- Usa solo Claude (no OpenAI ni NVIDIA) y solo la pantalla principal; no abre el navegador ni los archivos por su cuenta.
+- No están el Duu flotante ni hablarle por voz.
+- Importar lee Excel (.xlsx), CSV, JSON y celdas pegadas; no PDF, páginas ni texto suelto, y no trae fotos.
+- Conectar WhatsApp, Instagram o Messenger con Meta se abre en la web.
+- Entrar con Apple no está: Apple no permite volver a este computador, hace falta un puente en la web.
 
-## Falta
-Seguimiento, Notas, Agentes, Complementos, Equipo, Notificaciones, Ajustes, Tienda, Reservas, PQRS, Sedes, Vacantes,
-historial de charlas, y lo que maneja el computador (tareas programadas y Duu flotante).
+## Sin probar
+**El código de Rust (`src-tauri`) todavía no se ha compilado.** Nada se ha probado en un Windows real ni contra
+el servidor de verdad: todo se probó en el navegador con datos inventados.
 
 ## Probar (con datos inventados, no toca producción)
     python3 -I ../fuldu-app/pruebas/servidor_de_prueba.py

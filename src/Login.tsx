@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { ChevronLeft, Eye, EyeOff, Mail } from "lucide-react";
 import { Fallo } from "./api";
 import * as s from "./sesion";
+import { codigoDeGoogle } from "./acceso";
 import { Logo, PanelDeMarca } from "./piezas";
 
 type Paso = "bienvenida" | "registro" | "correo" | "clave" | "codigo" | "codigoDeCorreo" | "claveNueva";
@@ -52,6 +53,13 @@ export function Login() {
       throw e;
     }
   }, (f) => f.estado === 401 ? "Ese código no es válido." : f.message);
+  const conGoogle = () => hacer("No se pudo entrar con Google.", async () => {
+    let c;
+    try { c = await codigoDeGoogle(); }
+    catch (e) { throw new Fallo(0, "google", e instanceof Error ? e.message : String(e)); }
+    const nuevo = await s.entrarCon("google", c.codigo, c.vuelta);
+    if (nuevo) { setReto(nuevo); setCodigo(""); setConRespaldo(false); ir("codigo"); }
+  }, (f) => f.codigo === "no_account" ? "Ese correo de Google no tiene cuenta. Créala primero." : f.message);
   const olvide = () => { setHecho(null); hacer("No se pudo enviar el código.", async () => { await s.pedirCodigoDeClave(correo); setCodigo(""); ir("codigoDeCorreo"); }); };
   const comprobarCorreo = (c = codigo) => c.length === 6 && hacer("Ese código no es válido.", async () => {
     setLlave(await s.llaveParaClaveNueva(correo, c)); setClaveNueva(""); ir("claveNueva");
@@ -77,7 +85,7 @@ export function Login() {
     <button className="boton principal ancho" autoFocus onClick={() => ir("correo")} style={{ marginTop: 22 }}><Mail size={16} /> Iniciar sesión con correo</button>
     <div className="o">o</div>
     <button className="boton ancho" onClick={() => setError("Entrar con Apple todavía no está en la app. Entra con tu correo y contraseña.")}>Continuar con Apple</button>
-    <button className="boton ancho" onClick={() => setError("Entrar con Google todavía no está en la app. Entra con tu correo y contraseña.")}><b>G</b> Continuar con Google</button>
+    <button className="boton ancho" disabled={cargando} onClick={conGoogle}><b>G</b> {cargando ? "Sigue en tu navegador…" : "Continuar con Google"}</button>
     <p className="pie"><span>¿No tienes cuenta?</span> {enlace("Crear cuenta", () => { setClave(""); ir("registro"); })}</p>
   </>;
   else if (paso === "registro") cuerpo = <form onSubmit={enviar(registrar)}>
@@ -89,7 +97,7 @@ export function Login() {
     {principal(cargando ? "Creando tu cuenta…" : "Crear cuenta", !sePuedeRegistrar)}
   </form>;
   else if (paso === "correo") cuerpo = <form onSubmit={enviar(continuarConCorreo)}>
-    {titulo("¿Cuál es tu correo?", "El mismo de tu cuenta de Mezzi.")}
+    {titulo("¿Cuál es tu correo?", "El mismo de tu cuenta de fuldu.")}
     <input className="campo" autoFocus placeholder="nombre@empresa.com" value={correo} onChange={(e) => setCorreo(e.target.value)} />
     {principal("Continuar", !esCorreo(correo))}
   </form>;

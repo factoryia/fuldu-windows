@@ -12,7 +12,9 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-http": "^2.10.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@types/qrcode": "^1.5.6",
     "lucide-react": "^1.94.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

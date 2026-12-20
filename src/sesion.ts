@@ -34,6 +34,8 @@ const post = <T,>(ruta: string, cuerpo: unknown, cabeceras?: Record<string, stri
 /** Devuelve el reto del segundo paso si la cuenta lo tiene activado. */
 export const entrar = async (email: string, password: string) =>
   guardar(await post<Entrada>("/api/auth/login", { email, password }, comoApp));
+export const entrarCon = async (proveedor: "google" | "apple", code: string, redirectUri: string) =>
+  guardar(await post<Entrada>(`/api/auth/oauth/${proveedor}`, { code, redirectUri }, comoApp));
 export const segundoPaso = async (challengeId: string, code: string) =>
   void guardar(await post<Entrada>("/api/auth/second-factor", { challengeId, code }, comoApp));
 export const pedirCodigoDeClave = (email: string) => post("/api/auth/password/forgot", { email });

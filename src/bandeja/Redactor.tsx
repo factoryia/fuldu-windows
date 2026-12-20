@@ -1,8 +1,9 @@
-// La caja de respuesta, como Bandeja/Redactor.swift (sin grabar audio todavia).
+// La caja de respuesta, como Bandeja/Redactor.swift (con notas de voz).
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, FileText, Layers, Paperclip, Pencil, Plus, Sparkles, Trash2, X, Zap, Mail } from "lucide-react";
+import { ArrowUp, Mic, Square, FileText, Layers, Paperclip, Pencil, Plus, Sparkles, Trash2, X, Zap, Mail } from "lucide-react";
 import { Ventana } from "./comunes";
 import type { Bandeja } from "./modelo";
+import { grabar } from "./voz";
 import { esCorreo, ventana, type Conversacion, type Documento, type Plantilla, type Rapida } from "./tipos";
 
 type Panel = "rapidas" | "plantillas" | "documentos" | null;
@@ -18,6 +19,28 @@ export function Redactor({ b, chat, soltado, puede }: { b: Bandeja; chat: Conver
   const [copia, setCopia] = useState("");
   const [asunto, setAsunto] = useState("");
   const eligiendo = useRef<HTMLInputElement>(null);
+  const grabadora = useRef<Awaited<ReturnType<typeof grabar>> | null>(null);
+  const [segundos, setSegundos] = useState<number | null>(null);
+  const grabando = segundos !== null;
+  useEffect(() => {
+    if (!grabando) return;
+    const r = setInterval(() => setSegundos((n) => n === null ? null : n + 1), 1000);
+    return () => clearInterval(r);
+  }, [grabando]);
+  // Al cambiar de chat se suelta el microfono.
+  useEffect(() => () => grabadora.current?.cancelar(), []);
+  async function empezarAGrabar() {
+    try { grabadora.current = await grabar(chat.channel === "whatsapp"); setSegundos(0); }
+    catch { b.setAviso("No pude usar el micrófono. Revisa el permiso en Windows."); }
+  }
+  async function soltarGrabacion(usar: boolean) {
+    const g = grabadora.current;
+    grabadora.current = null;
+    setSegundos(null);
+    if (!usar) return g?.cancelar();
+    const f = await g?.terminar();
+    if (f) setArchivo(f); else b.setAviso("No se grabó nada.");
+  }
 
   useEffect(() => { b.borradores.current.set(chat.id, borrador); }, [borrador]);
   useEffect(() => { if (soltado) { setArchivo(soltado); setNota(false); } }, [soltado]);
@@ -62,6 +85,7 @@ export function Redactor({ b, chat, soltado, puede }: { b: Bandeja; chat: Conver
       <button className={nota ? "pastilla" : "pastilla activa"} onClick={() => setNota(false)}>Responder</button>
       <button className={nota ? "pastilla activa" : "pastilla"} onClick={() => setNota(true)}>Nota interna</button>
       {!nota && <>
+        {boton("Grabar nota de voz", Mic, () => void empezarAGrabar(), cerrada || grabando)}
         {boton("Adjuntar foto o archivo", Paperclip, () => eligiendo.current?.click(), cerrada)}
         {boton("Respuestas guardadas", Zap, () => setPanel("rapidas"))}
         {boton("Documentos del negocio", FileText, () => setPanel("documentos"), cerrada)}
@@ -77,6 +101,11 @@ export function Redactor({ b, chat, soltado, puede }: { b: Bandeja; chat: Conver
       </>}
     </div>
     <input ref={eligiendo} type="file" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) { setArchivo(f); setNota(false); } e.target.value = ""; }} />
+    {segundos !== null && <div className="adjunto-listo grabando">
+      <i /><span>Grabando<small>{Math.floor(segundos / 60)}:{String(segundos % 60).padStart(2, "0")}</small></span>
+      {boton("Descartar", Trash2, () => void soltarGrabacion(false))}
+      {boton("Terminar", Square, () => void soltarGrabacion(true))}
+    </div>}
     <div className="escribir">
       <textarea rows={1} disabled={cerrada} value={borrador} onChange={(e) => setBorrador(e.target.value)}
         placeholder={nota ? "Nota para tu equipo (el cliente no la ve)" : archivo ? "Añade un texto (opcional)" : "Escribe tu respuesta"}

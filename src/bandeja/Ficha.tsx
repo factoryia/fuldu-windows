@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ponerFoto, quitarFoto, useFotoPropia } from "./local";
 import { FileText, Pencil, X } from "lucide-react";
 import { direccion } from "../api";
 import { abrirFuera, Contacto, Desplegable, Ventana } from "./comunes";
@@ -30,6 +31,7 @@ export function Ficha({ b, chat: c, cerrar, puede, verFoto }: { b: Bandeja; chat
   });
   const [nota, setNota] = useState("");
   const [nombre, setNombre] = useState<string | null>(null);
+  const foto = useFotoPropia(c);
 
   // El servidor no tiene lista de archivos: se recorren los mensajes (con tope).
   useEffect(() => {
@@ -46,7 +48,9 @@ export function Ficha({ b, chat: c, cerrar, puede, verFoto }: { b: Bandeja; chat
 
   return <Ventana titulo="Información del contacto" cerrar={cerrar}>
     <div className="ficha-cabeza">
-      <Contacto chat={c} lado={84} conCanal={false} />
+      <label className="cambiar-foto" title="Elegir foto (solo se ve en este computador)"><Contacto chat={c} lado={84} conCanal={false} />
+        <input type="file" hidden accept="image/*" aria-label="Elegir foto" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) ponerFoto(c, f).catch(() => b.setAviso("No se pudo leer esa imagen.")); }} /></label>
+      {foto && <button className="enlace" onClick={() => quitarFoto(c)}>Quitar mi foto</button>}
       {nombre === null ? <h3>{c.displayName}{puede("PUT_CHATS") && <button className="icono" aria-label="Cambiar el nombre" onClick={() => setNombre(c.displayName)}><Pencil size={13} /></button>}</h3>
         : <input className="entrada" autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} onBlur={guardarNombre} onKeyDown={(e) => e.key === "Enter" && guardarNombre()} />}
       <small>{contactoVisible(c)}</small>

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useFotoPropia } from "./local";
 import { Check, CheckCheck, CircleAlert, Clock, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { direccion } from "../api";
@@ -19,9 +20,10 @@ export function abrirFuera(url: string) {
 export function Contacto({ chat, lado, conCanal = true }: { chat: Conversacion; lado: number; conCanal?: boolean }) {
   const foto = chat.contactPhotoUrl ? direccion(chat.contactPhotoUrl) : null;
   const [fallo, setFallo] = useState(false);
+  const mia = useFotoPropia(chat);
   const logo = LOGOS[chat.channel ?? ""];
   return <span className="contacto" style={{ width: lado, height: lado }}>
-    {foto && !fallo ? <img className="foto" src={foto} alt="" onError={() => setFallo(true)} />
+    {mia ? <img className="foto" src={mia} alt="" /> : foto && !fallo ? <img className="foto" src={foto} alt="" onError={() => setFallo(true)} />
       : <svg viewBox="0 0 40 40" className="silueta"><circle cx="20" cy="15" r="7" /><path d="M6 40c0-9 6-14 14-14s14 5 14 14z" /></svg>}
     {conCanal && logo && <img className="insignia-canal" src={logo} alt="" />}
   </span>;
@@ -70,14 +72,19 @@ export function Desplegable({ children, opciones, className = "icono", titulo }:
   </>;
 }
 
-export function Ventana({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
+/** Las ventanas abiertas: Escape solo cierra la de arriba. */
+const PILA: object[] = [];
+
+export function Ventana({ titulo, cerrar, ancha, children }: { titulo: string; cerrar: () => void; ancha?: boolean; children: ReactNode }) {
+  const [yo] = useState(() => ({}));
+  useEffect(() => { PILA.push(yo); return () => { PILA.splice(PILA.indexOf(yo), 1); }; }, [yo]);
   useEffect(() => {
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); cerrar(); } };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape" && PILA[PILA.length - 1] === yo) { e.stopPropagation(); cerrar(); } };
     addEventListener("keydown", tecla, true);
     return () => removeEventListener("keydown", tecla, true);
-  }, [cerrar]);
+  }, [cerrar, yo]);
   return <div className="velo" onMouseDown={cerrar}>
-    <div className="ventana" role="dialog" aria-label={titulo} onMouseDown={(e) => e.stopPropagation()}>
+    <div className={ancha ? "ventana ancha" : "ventana"} role="dialog" aria-label={titulo} onMouseDown={(e) => e.stopPropagation()}>
       <header><b>{titulo}</b><button className="icono" aria-label="Cerrar" onClick={cerrar}><X size={15} /></button></header>
       <div>{children}</div>
     </div>
