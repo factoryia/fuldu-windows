@@ -6,7 +6,7 @@ export interface Producto {
 }
 export interface Pedido {
   id: string; numeroLegible?: string; number?: number; status: string; customer: { name?: string; phone?: string; email?: string; address?: string; notes?: string };
-  items: { title: string; quantity: number; unitPriceCents: number; lineCents: number }[]; subtotalCents: number; totalCents: number; shippingCents?: number | null;
+  items: { title: string; quantity: number; unitPriceCents: number; lineCents: number; productId?: string; imageUrl?: string }[]; subtotalCents: number; totalCents: number; shippingCents?: number | null;
   shippingDestination?: string; createdAt?: string; conversationId?: string; paymentReview?: string;
 }
 export interface Pago { totalCents: number; shippingPending?: boolean; proofs?: { id: string; status?: string; fileName?: string; declaredAmountCents?: number; reference?: string }[] }

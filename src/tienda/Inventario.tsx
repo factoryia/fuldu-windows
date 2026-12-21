@@ -1,11 +1,13 @@
 // Existencias, movimientos, sedes y traslados (CatalogoView, SedesYTraslados y PanelDeExistencias).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowRight, Cloud, MoreHorizontal, Package, Store, X } from "lucide-react";
 import { Confirmar, Desplegable, Ventana } from "../bandeja/comunes";
 import { Campo, Cargando, Casilla, Cifra, Falla, Nada, Pestanas, Selector, cuando, useApp, useServidor } from "../paginas/comun";
 import type { Producto } from "./datos";
 import { Cabeza } from "./comun";
 import { Miniatura, POR_PAGINA, Paginador } from "./piezas";
+import { EditorDeProducto } from "./Productos";
 
 interface Estado { source?: string; tracked?: number; outOfStock?: number; lowStock?: number; units?: number; locationsEnabled?: boolean; stockControl?: boolean; untrackedSellable?: boolean }
 interface Movimiento { occurredAt?: string; product?: string; reason?: string; after?: number; delta?: number }
@@ -21,10 +23,9 @@ const CAUSAS: Record<string, [string, string][]> = {
   SALIDA: [["DAMAGE", "Se dañó"], ["EXPIRED", "Se venció"], ["SHRINKAGE", "Se perdió"], ["INTERNAL_USE", "Uso propio"], ["WITHDRAWAL", "Retiro"], ["OTHER_OUT", "Otro"]],
 };
 
-export function Inventario({ busqueda }: { busqueda: string }) {
+export function Inventario({ busqueda, vista }: { busqueda: string; vista: string }) {
   const { puede } = useApp();
   const s = useServidor();
-  const [vista, setVista] = useState("todos");
   const [estado, setEstado] = useState<Estado | null>(null);
   const [lista, setLista] = useState<{ items: Producto[]; total: number } | null>(null);
   const [movimientos, setMovimientos] = useState<Movimiento[] | null>(null);
@@ -32,6 +33,7 @@ export function Inventario({ busqueda }: { busqueda: string }) {
   const [viendo, setViendo] = useState<Producto | null>(null);
   const [moviendo, setMoviendo] = useState<Producto | null>(null);
   const [vuelta, setVuelta] = useState(0);
+  const [ficha, setFicha] = useState<Producto | null>(null);
   const deProductos = ["todos", "pocas", "agotado", "sin-control"].includes(vista);
   useEffect(() => { setPagina(0); }, [busqueda, vista]);
   useEffect(() => {
@@ -49,30 +51,36 @@ export function Inventario({ busqueda }: { busqueda: string }) {
 
   const deLucia = estado?.source === "LUCIA";
   const mover = puede("PUT_INVENTARIO") && !deLucia;
+  const cifra = (t: string, v?: number) => <div className="cifra-simple"><small>{t}</small><b>{v ?? "—"}</b></div>;
   return <>
-    <Cabeza fallo={s.fallo} />
-    <div className="rejilla">{([["Unidades", estado?.units], ["Con control", estado?.tracked], ["Por acabarse", estado?.lowStock], ["Agotados", estado?.outOfStock]] as const).map(([t, v]) => <Cifra key={t} titulo={t} valor={v ?? "—"} />)}</div>
-    <Pestanas opciones={[["todos", "Todos"], ["pocas", "Pocas"], ["agotado", "Agotados"], ["sin-control", "Sin contar"], ["movimientos", "Movimientos"], ["sedes", "Sedes"], ["traslados", "Traslados"]]} elegida={vista} elegir={setVista} />
-    {vista === "sedes" ? <SedesDeInventario /> : vista === "traslados" ? <Traslados /> : vista === "movimientos" ? (!movimientos ? <Cargando /> : <div className="lista">
-      {!movimientos.length && <Nada>Todavía no hay movimientos.</Nada>}
-      {movimientos.map((x, i) => <div key={i} className="fila renglon"><span className="crece">{x.product}</span><small>{MOTIVOS[x.reason ?? ""] ?? x.reason}</small>
-        <span>{x.after ?? "—"} ({(x.delta ?? 0) > 0 ? "+" : ""}{x.delta ?? 0})</span><small>{x.occurredAt && cuando(x.occurredAt)}</small></div>)}
-    </div>) : !lista ? <Cargando /> : <>
-      <div className="lista">{!lista.items.length && <Nada>Nada por aquí.</Nada>}
-        {lista.items.map((p) => <div key={p.id} className="fila renglon">
-          <button className="fila crece" title="Ver cuánto hay en cada sede" onClick={() => setViendo(p)}><b className="crece">{p.title}</b><small>{p.sku || "—"}</small></button>
-          <span className={"valor" + (p.stockQuantity === 0 ? " rojo" : "")}>{p.stockQuantity ?? "Sin contar"}</span>
-          {mover && <button className="pastilla" onClick={() => setMoviendo(p)}>Mover</button>}</div>)}
+    <Cabeza explica={deLucia ? "Las existencias las manda tu sistema de facturación: aquí solo se ven." : "Cuánto hay de cada cosa, y lo que entra y sale."} fallo={s.fallo} />
+    <div className="cuatro-cifras">{cifra("Unidades", estado?.units)}{cifra("Con control", estado?.tracked)}{cifra("Por acabarse", estado?.lowStock)}{cifra("Agotados", estado?.outOfStock)}</div>
+    {vista === "sedes" ? <SedesDeInventario /> : vista === "traslados" ? <Traslados /> : vista === "movimientos" ? (!movimientos ? <Cargando /> :
+      <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 130px 110px 130px" } as React.CSSProperties}>
+        <div className="titulos"><span>Producto</span><span>Qué pasó</span><span>Quedó</span><span>Cuándo</span></div>
+        {!movimientos.length && <Nada>Todavía no hay movimientos.</Nada>}
+        {movimientos.map((x, i) => <div key={i} className="fila-tabla"><span>{x.product}</span><span className="apagado">{MOTIVOS[x.reason ?? ""] ?? x.reason}</span>
+          <span>{x.after ?? "—"} ({(x.delta ?? 0) > 0 ? "+" : ""}{x.delta ?? 0})</span><span className="apagado">{x.occurredAt && cuando(x.occurredAt)}</span></div>)}
+      </div>) : !lista ? <Cargando /> : <>
+      <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 130px 100px 80px" } as React.CSSProperties}>
+        <div className="titulos"><span>Producto</span><span>Código</span><span>Existencias</span><span /></div>
+        {!lista.items.length && <Nada>Nada por aquí.</Nada>}
+        {lista.items.map((p) => <div key={p.id} className="fila-tabla clicable" role="button" tabIndex={0} title="Ver cuánto hay en cada sede" onClick={() => setViendo(p)} onKeyDown={(e) => { if (e.key === "Enter") setViendo(p); }}>
+          <span><b>{p.title}</b></span><span className="apagado codigo">{p.sku || "—"}</span>
+          <span className={p.stockQuantity === 0 ? "rojo" : ""}>{p.stockQuantity ?? "Sin contar"}</span>
+          <span className="acciones-fila">{mover && <button className="boton chico" onClick={(e) => { e.stopPropagation(); setMoviendo(p); }}>Mover</button>}</span></div>)}
       </div>
       <Paginador pagina={pagina} total={lista.total} que="productos" ir={setPagina} />
     </>}
-    {viendo && <Existencias producto={viendo} estado={estado} cerrar={() => setViendo(null)} registrar={mover && !viendo.kitKind ? () => { setMoviendo(viendo); setViendo(null); } : undefined} />}
+    {viendo && <Existencias producto={viendo} estado={estado} cerrar={() => setViendo(null)} verFicha={() => { const p = viendo; setViendo(null); void s.hacer(async () => setFicha(await s.api<Producto>(`${s.base}/products/${p.id}`))); }}
+      registrar={mover && !viendo.kitKind ? () => { setMoviendo(viendo); setViendo(null); } : undefined} />}
     {moviendo && <VentanaDeStock producto={moviendo} cerrar={() => setMoviendo(null)} hecho={() => { setMoviendo(null); setVuelta((v) => v + 1); }} />}
+    {ficha && <EditorDeProducto original={ficha} cerrar={() => { setFicha(null); setVuelta((v) => v + 1); }} />}
   </>;
 }
 
 /** El panel de la web: cuanto hay de un producto en cada sede. "Sin registro" no es lo mismo que cero. */
-export function Existencias({ producto, estado, cerrar, registrar }: { producto: Producto; estado?: Estado | null; cerrar: () => void; registrar?: () => void }) {
+export function Existencias({ producto, estado, cerrar, registrar, verFicha }: { producto: Producto; estado?: Estado | null; cerrar: () => void; registrar?: () => void; verFicha?: () => void }) {
   const s = useServidor();
   const [datos, setDatos] = useState<PorSede | null>(null);
   const [general, setGeneral] = useState<Estado | null>(estado ?? null);
@@ -92,23 +100,36 @@ export function Existencias({ producto, estado, cerrar, registrar }: { producto:
   const total = !conSedes ? n : n == null && filas.every((u) => u.registrada === false) ? null : datos!.ubicaciones.filter((u) => u.activa).reduce((a, u) => a + u.cantidad, 0);
   const enLinea = datos?.ubicaciones.filter((u) => u.activa && u.vendeEnLinea).reduce((a, u) => a + u.cantidad, 0) ?? 0;
 
-  return <Ventana titulo="Existencias del producto" cerrar={cerrar}>
-    <div className="fila"><Miniatura url={producto.imageUrl} lado={62} /><span className="crece columna-chica"><b>{producto.title}</b><small>{producto.sku || "Sin referencia"}</small>
-      <span className="fila"><span className="sello" style={{ color: tono, background: `color-mix(in srgb, ${tono} 13%, transparent)` }}>{texto}</span></span></span></div>
-    <p>{detalle}</p>
-    {producto.kitKind ? <small>Un {producto.kitKind === "COMBO" ? "combo" : "kit"} no tiene existencias propias: sus unidades salen de las de sus componentes.</small>
-      : !datos ? (s.fallo ? <Falla texto={s.fallo} /> : <Cargando />) : <>
-        <div className="rejilla"><Cifra titulo="Existencias totales" valor={total ?? "—"} /><Cifra titulo="Para vender en línea" valor={n ?? "—"} /></div>
-        {conSedes ? <>
-          <div className="documentos">{filas.map((u) => <div key={u.ubicacionId} className="fila" style={{ opacity: u.activa ? 1 : 0.55 }}>
-            <span className="crece columna-chica">{u.ubicacion}<small>{[u.principal && "Principal", u.tipo === "WAREHOUSE" && "Bodega", u.tipo === "VIRTUAL" && "Virtual", !u.vendeEnLinea && "No vende en línea", !u.activa && "Inactiva"].filter(Boolean).join(" · ")}</small></span>
-            {u.registrada === false ? <small>Sin registro</small> : <b className={u.cantidad <= 0 ? "rojo" : ""}>{u.cantidad}</b>}</div>)}</div>
-          {n != null && n !== enLinea && <small>Las cifras no cuadran: en línea hay {n} y las sedes que venden en línea suman {enLinea}. Registra un conteo.</small>}
-        </> : datos.sedesDeLucia?.length ? <><b>Por sede, según Lucía</b><div className="documentos">{datos.sedesDeLucia.map((x) => <div key={x.codigo} className="fila"><span className="crece">{x.codigo}</span><b>{x.cantidad}</b></div>)}</div></>
-          : <small>Este negocio no lleva sus existencias por sede: el stock es uno solo.</small>}
-      </>}
-    <footer><button className="boton" onClick={cerrar}>Cerrar</button>{registrar && <button className="boton principal" onClick={registrar}>{n == null ? "Empezar a llevar" : "Registrar"}</button>}</footer>
-  </Ventana>;
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); cerrar(); } };
+    addEventListener("keydown", tecla, true);
+    return () => removeEventListener("keydown", tecla, true);
+  }, [cerrar]);
+  const control = producto.kitKind ? "Unidades calculadas" : n == null ? "Sin control" : "Con control";
+  const cifra = (t: string, v: number | null | undefined) => <div className="cifra-simple chica"><small>{t}</small><b>{v ?? "—"}</b></div>;
+  const panel = <aside className="panel-existencias" aria-label="Existencias del producto">
+    <header><b>Existencias del producto</b><button className="icono" aria-label="Cerrar" onClick={cerrar}><X size={15} /></button></header>
+    <div className="cuerpo-panel">
+      <div className="fila arriba"><Miniatura url={producto.imageUrl} lado={62} /><span className="crece columna-chica"><b>{producto.title}</b><small className="codigo">{producto.sku || "Sin referencia"}</small>
+        <span className="fila"><span className="sello" style={{ color: tono, background: `color-mix(in srgb, ${tono} 13%, transparent)` }}>{texto}</span>
+          <span className="sello" style={{ color: "#888", background: "color-mix(in srgb, #888 13%, transparent)" }}>{control}</span></span></span></div>
+      <small>{detalle}</small>
+      {producto.kitKind ? <small>Un {producto.kitKind === "COMBO" ? "combo" : "kit"} no tiene existencias propias: sus unidades salen de las de sus componentes, sede por sede.</small>
+        : !datos ? (s.fallo ? <Falla texto={s.fallo} /> : <Cargando />) : <>
+          <div className="fila">{cifra("Existencias totales", total)}{cifra("Para vender en línea", n)}</div>
+          {conSedes ? <>
+            <div className="bloque">{filas.map((u) => <div key={u.ubicacionId} className="renglon-bloque" style={{ opacity: u.activa ? 1 : 0.55 }}>
+              <span className="crece columna-chica"><span>{u.ubicacion}</span><small>{[u.principal && "Principal", u.tipo === "WAREHOUSE" && "Bodega", u.tipo === "VIRTUAL" && "Virtual", !u.vendeEnLinea && "No vende en línea", !u.activa && "Inactiva"].filter(Boolean).join(" · ")}</small></span>
+              {u.registrada === false ? <small>Sin registro</small> : <b className={u.cantidad <= 0 ? "rojo" : ""}>{u.cantidad}</b>}</div>)}</div>
+            {n != null && n !== enLinea && <small>⚠ Las cifras no cuadran: en línea hay {n} y las sedes que venden en línea suman {enLinea}. Registra un conteo.</small>}
+          </> : datos.sedesDeLucia?.length ? <><b>Por sede, según Lucía</b><div className="bloque">{datos.sedesDeLucia.map((x) => <div key={x.codigo} className="renglon-bloque"><span className="crece codigo">{x.codigo}</span><b>{x.cantidad}</b></div>)}</div></>
+            : <small>Este negocio no lleva sus existencias por sede: el stock es uno solo. Las sedes de inventario se activan en la web, en Inventario &gt; Ubicaciones.</small>}
+        </>}
+    </div>
+    <footer>{verFicha && <button className="boton" onClick={verFicha}>Ver ficha</button>}{registrar && <button className="boton oscuro" onClick={registrar}>{n == null ? "Empezar a llevar" : "Registrar"}</button>}</footer>
+  </aside>;
+  const pagina = document.querySelector(".pagina");
+  return pagina ? createPortal(panel, pagina) : panel;
 }
 
 function VentanaDeStock({ producto, cerrar, hecho }: { producto: Producto; cerrar: () => void; hecho: () => void }) {
@@ -136,7 +157,7 @@ function VentanaDeStock({ producto, cerrar, hecho }: { producto: Producto; cerra
     {CAUSAS[o.tipo] && <Selector titulo="Por qué" valor={o.motivo} cambiar={pon("motivo")} opciones={CAUSAS[o.tipo]} />}
     <Campo titulo="Nota (opcional)" valor={o.nota} cambiar={pon("nota")} />
     <Falla texto={aviso ?? s.fallo} />
-    <footer><button className="boton" onClick={cerrar}>Cancelar</button><button className="boton principal" disabled={s.cargando} onClick={guardar}>Guardar</button></footer>
+    <footer><button className="boton oscuro" disabled={s.cargando} onClick={guardar}>Guardar</button></footer>
   </Ventana>;
 }
 
@@ -174,14 +195,14 @@ function SedesDeInventario() {
     <small>{sedes.viejas ? "Activaste las sedes antes, pero tu sistema de facturación mandó el inventario después. Al activarlas de nuevo, lo que hay hoy queda en la principal."
       : "Hoy tienes un solo inventario. Al activarlo, todo lo que hay pasa a tu sede principal y después puedes crear las demás y trasladar entre ellas."}</small>
     {puede("POST_UBICACIONES") && <><Campo titulo="Nombre de la principal" valor={principal} cambiar={setPrincipal} /><Selector titulo="Tipo" valor={tipo} cambiar={setTipo} opciones={TIPOS} />
-      <button className="boton principal a-la-izquierda" disabled={!principal.trim() || s.cargando} onClick={() => setConfirmando(true)}>Activar sedes</button></>}
+      <button className="boton oscuro a-la-izquierda" disabled={!principal.trim() || s.cargando} onClick={() => setConfirmando(true)}>Activar sedes</button></>}
     <Falla texto={s.fallo} />
     {confirmando && <Confirmar titulo="¿Activar el inventario por sede?" detalle={`Todo tu inventario quedará en «${principal}».`} accion="Activar" cerrar={() => setConfirmando(false)}
       hacer={() => void enviar("POST", "/enable", cuerpoDeSede({ nombre: principal, tipo, vendeEnLinea: true, activa: true }))} />}
   </div>;
 
   return <>
-    <Cabeza fallo={s.fallo} boton={puede("POST_UBICACIONES") && "Nueva sede"} accion={() => setEditando(borrador())} />
+    <Cabeza explica="Cada sede lleva sus propias unidades. Las ventas en línea salen primero de la principal." fallo={s.fallo} boton={puede("POST_UBICACIONES") && "Nueva sede"} accion={() => setEditando(borrador())} />
     {sedes.lista.map((x) => <div key={x.id} className="tarjeta fila" style={{ opacity: x.activa ? 1 : 0.6 }}>
       <span className="icono-fila">{x.tipo === "WAREHOUSE" ? <Package size={17} /> : x.tipo === "VIRTUAL" ? <Cloud size={17} /> : <Store size={17} />}</span>
       <span className="crece columna-chica"><b>{x.nombre}</b><small>{[TIPOS.find((t) => t[0] === x.tipo)?.[1] ?? x.tipo, x.principal && "Principal", x.vendeEnLinea ? "Vende en línea" : "No vende en línea", !x.activa && "Apagada"].filter(Boolean).join(" · ")}</small></span>
@@ -196,7 +217,7 @@ function SedesDeInventario() {
       <Casilla titulo="Sus unidades se pueden vender en línea" puesta={editando.vendeEnLinea} cambiar={(v) => setEditando({ ...editando, vendeEnLinea: v })} />
       <Campo titulo="Prioridad de despacho (menor sale primero)" valor={editando.prioridad} cambiar={(prioridad) => setEditando({ ...editando, prioridad })} />
       <Falla texto={s.fallo} />
-      <footer><button className="boton" onClick={() => setEditando(null)}>Cancelar</button><button className="boton principal" disabled={s.cargando || !editando.nombre.trim() || !/^\d+$/.test(editando.prioridad)}
+      <footer><button className="boton oscuro" disabled={s.cargando || !editando.nombre.trim() || !/^\d+$/.test(editando.prioridad)}
         onClick={async () => { if (await enviar(editando.id ? "PUT" : "POST", editando.id ? `/${editando.id}` : "", cuerpoDeSede(editando))) setEditando(null); }}>Guardar</button></footer>
     </Ventana>}
   </>;
@@ -211,11 +232,13 @@ function Traslados() {
   useEffect(() => { void leer(); }, []);
   const activas = sedes?.lista.filter((x) => x.activa) ?? [];
   return <>
-    <Cabeza fallo={s.fallo}
+    <Cabeza explica={!sedes || activas.length > 1 ? "Mercancía que pasó de una sede a otra." : "Para trasladar necesitas al menos dos sedes (se crean en «Sedes»)."} fallo={s.fallo}
       boton={activas.length > 1 && puede("TRANSFER_INVENTARIO") && "Trasladar"} accion={() => setAbierto(true)} />
-    {sedes && activas.length < 2 && <small>Necesitas al menos dos sedes.</small>}
-    {!lista ? <Cargando /> : <div className="lista">{!lista.length && <Nada>Todavía no hay traslados.</Nada>}
-      {lista.map((t) => <div key={t.id} className="fila renglon"><span className="crece columna-chica"><b>{t.origen} → {t.destino}</b><small>{t.nota}</small></span><span>{t.unidades} unidades</span><small>{t.creadoPorNombre ?? "—"}</small><small>{cuando(t.creado)}</small></div>)}
+    {!lista ? <Cargando /> : <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 90px 140px 140px" } as React.CSSProperties}>
+      <div className="titulos"><span>De dónde a dónde</span><span>Unidades</span><span>Quién</span><span>Cuándo</span></div>
+      {!lista.length && <Nada>Todavía no hay traslados.</Nada>}
+      {lista.map((t) => <div key={t.id} className="fila-tabla"><span className="columna-chica"><b>{t.origen} → {t.destino}</b>{t.nota && <small>{t.nota}</small>}</span><span>{t.unidades}</span>
+        <span className="apagado">{t.creadoPorNombre ?? "—"}</span><span className="apagado">{cuando(t.creado)}</span></div>)}
     </div>}
     {abierto && <VentanaDeTraslado sedes={activas} cerrar={() => setAbierto(false)} hecho={() => { setAbierto(false); void leer(); }} />}
   </>;
@@ -262,7 +285,6 @@ function VentanaDeTraslado({ sedes, cerrar, hecho }: { sedes: Sede[]; cerrar: ()
       <button className="icono" aria-label={`Quitar ${l.producto.title}`} onClick={() => setLineas(lineas.filter((_, j) => j !== i))}><X size={12} /></button></div>)}
     <Campo titulo="Observaciones (opcional)" guia="Quién lo lleva" valor={nota} cambiar={setNota} />
     <Falla texto={s.fallo} />
-    <footer><small className="crece">{falta ?? `${lineas.reduce((a, l) => a + +l.cantidad, 0)} unidades`}</small><button className="boton" onClick={cerrar}>Cancelar</button>
-      <button className="boton principal" disabled={!!falta || s.cargando} onClick={trasladar}>Trasladar</button></footer>
+    <footer><small className="crece">{falta ?? `${lineas.reduce((a, l) => a + +l.cantidad, 0)} unidades`}</small><button className="boton oscuro" disabled={!!falta || s.cargando} onClick={trasladar}>Trasladar</button></footer>
   </Ventana>;
 }

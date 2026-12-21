@@ -2,13 +2,12 @@
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { useServidor } from "../paginas/comun";
-import { Falla } from "../paginas/comun";
 import { dinero, type Producto } from "./datos";
 
-/** La explicacion, el error y el boton de crear, arriba de cada seccion. */
-export function Cabeza({ fallo, boton, accion }: { fallo?: string | null; boton?: string | false; accion?: () => void }) {
-  return <>{boton && <div className="fila"><span className="crece" /><button className="boton principal" onClick={accion}><Plus size={13} /> {boton}</button></div>}
-    <Falla texto={fallo ?? null} /></>;
+/** La explicación y el botón de crear, arriba de cada sección (CabezaDeSeccion). */
+export function Cabeza({ explica, fallo, boton, accion }: { explica?: string; fallo?: string | null; boton?: string | false; accion?: () => void }) {
+  return <div className="cabeza-seccion"><div className="columna-chica">{explica && <small>{explica}</small>}{fallo && <small className="rojo">{fallo}</small>}</div>
+    {boton && <button className="boton oscuro" onClick={accion}><Plus size={14} /> {boton}</button>}</div>;
 }
 
 /** Buscar en el catalogo y marcar varios. */

@@ -17,11 +17,11 @@ Equipo, Notificaciones, PQRS, Sedes, Vacantes, Reservas, Tienda (catálogo, inve
 - Usa solo Claude (no OpenAI ni NVIDIA) y solo la pantalla principal; no abre el navegador ni los archivos por su cuenta.
 - No están el Duu flotante ni hablarle por voz.
 - Importar lee Excel (.xlsx), CSV, JSON y celdas pegadas; no PDF, páginas ni texto suelto, y no trae fotos.
-- Conectar WhatsApp, Instagram o Messenger con Meta se abre en la web.
+- Conectar WhatsApp (API o coexistencia), Instagram y Messenger abre la ventana de Meta dentro de la app (`src-tauri/src/meta.rs`). Falta la guía con IA y el panel de revisión que sí tiene Mac.
 - Entrar con Apple no está: Apple no permite volver a este computador, hace falta un puente en la web.
 
 ## Sin probar
-**El código de Rust (`src-tauri`) todavía no se ha compilado.** Nada se ha probado en un Windows real ni contra
+**El código de Rust (`src-tauri`: control del computador, Google y la ventana de Meta) todavía no se ha compilado.** Nada se ha probado en un Windows real ni contra
 el servidor de verdad: todo se probó en el navegador con datos inventados.
 
 ## Probar (con datos inventados, no toca producción)
@@ -33,3 +33,9 @@ En un Windows con Node y Rust: `npm ci && npm run tauri build`.
 O subiendo esta carpeta a GitHub y lanzando la acción `instalador-windows`.
 
 La sesión queda guardada en el perfil de la app (localStorage). La letra es Segoe UI: la de Apple no se puede usar en Windows.
+
+## Cambios recientes (sin subir aún)
+
+- **Tareas**: página como en Mac (ideas, lista, caja para escribir). La clave de IA acepta Claude, OpenAI y NVIDIA (NVIDIA aún no maneja el computador).
+- **Tienda**: Resumen, Pedidos (con foto del producto y panel lateral), Productos, Clientes, Envíos, Inventario (panel lateral de existencias), Categorías, Colecciones, Promociones, Prioridades y Condiciones ahora son tablas con los mismos encabezados que Mac.
+- No portado: login con Apple, guía de Meta AI y la revisión tras conectar.

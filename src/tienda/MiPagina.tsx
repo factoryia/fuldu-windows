@@ -159,7 +159,7 @@ export function MiPagina() {
         <Pestanas opciones={[["pc", "Computador"], ["cel", "Celular"]]} elegida={celular} elegir={setCelular} /><span className="crece" />
         <button className="icono" aria-label="Recargar" title="Recargar" onClick={() => setRecarga((n) => n + 1)}><RefreshCw size={14} /></button>
         {vista && <button className="icono" aria-label="Abrir en el navegador" title="Abrir en el navegador" onClick={() => abrirFuera(vista)}><ExternalLink size={14} /></button>}
-        {puede("PUBLISH_SITIOS") && <button className="boton principal" disabled={!elegida || generando || publicando} onClick={() => setConfirmando(true)}>{publicando ? "Publicando…" : "Publicar"}</button>}
+        {puede("PUBLISH_SITIOS") && <button className="boton oscuro" disabled={!elegida || generando || publicando} onClick={() => setConfirmando(true)}>{publicando ? "Publicando…" : "Publicar"}</button>}
       </div>
       {fallida ? <div className="fila"><small className="rojo crece">{fallida.error?.split("\n")[0] ?? "No se pudo publicar."}</small>
         <button className="pastilla" disabled={generando} onClick={() => void enviar(arreglo(fallida.error ?? ""))}>Pedir que lo arregle</button></div>

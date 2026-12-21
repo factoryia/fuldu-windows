@@ -1,4 +1,5 @@
 // Piezas propias de la tienda.
+import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, ImageIcon } from "lucide-react";
 import { direccion } from "../api";
 import { ESTADOS, type Pedido } from "./datos";
@@ -22,4 +23,11 @@ export function Paginador({ pagina, total, que, ir, porPagina = POR_PAGINA }: { 
     <button className="icono" aria-label="Página anterior" disabled={actual <= 0} onClick={() => ir(actual - 1)}><ChevronLeft size={14} /></button>
     <button className="icono" aria-label="Página siguiente" disabled={actual >= paginas - 1} onClick={() => ir(actual + 1)}><ChevronRight size={14} /></button>
   </div>;
+}
+
+/** Corre `accion` cada vez que `senal` sube (un botón del encabezado), pero no al entrar. */
+export function useSenal(senal: number, accion: () => void) {
+  const antes = useRef(senal), ultima = useRef(accion);
+  ultima.current = accion;
+  useEffect(() => { if (senal !== antes.current) { antes.current = senal; ultima.current(); } }, [senal]);
 }

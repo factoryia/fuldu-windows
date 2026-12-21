@@ -4,10 +4,10 @@ import { ExternalLink, Globe, MoreHorizontal, Plus, RefreshCw, Sparkles, Trash2 
 import { Confirmar, Desplegable, LOGOS, Ventana, abrirFuera } from "../bandeja/comunes";
 import { Campo, Cargando, Casilla, Falla, Nada, Pagina, Pestanas, Selector, coincide, cuando, useApp, useServidor } from "../paginas/comun";
 import { conSonido, ponerSonido } from "../bandeja/local";
+import { Fallo } from "../api";
+import { abrirMeta, urlDeMeta, type AjustesDeMeta, type Retorno } from "./meta";
 import { REDES, type Comentario, type Cuenta, type Numero, type Plantilla, type Publicacion, type Red, type Uso } from "./datos";
 
-/** Conectar con Meta abre su propia ventana: por ahora se hace en la web. */
-const CUENTAS_EN_LA_WEB = "https://www.mezzi.app/ajustes/cuentas";
 
 const Logo = ({ red, lado = 28 }: { red: Red; lado?: number }) =>
   LOGOS[REDES[red].logo] ? <img src={LOGOS[REDES[red].logo]} alt="" width={lado} height={lado} /> : <Globe size={lado - 4} />;
@@ -57,6 +57,9 @@ function Cuentas({ red, cuentas, releer, puede }: { red: Red; cuentas: Cuenta[];
   const [encender, setEncender] = useState<Cuenta | null>(null);
   const [soltar, setSoltar] = useState<Cuenta | null>(null);
   const [ycloud, setYCloud] = useState(false);
+  const [creando, setCreando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [conectando, setConectando] = useState(false);
   const whatsapp = red === "whatsapp";
 
   const leerNumeros = useCallback(async () => {
@@ -71,6 +74,41 @@ function Cuentas({ red, cuentas, releer, puede }: { red: Red; cuentas: Cuenta[];
   const enviar = async (metodo: string, ruta: string, cuerpo?: unknown) => {
     if (await s.hacer(() => s.api(s.base + ruta, metodo, cuerpo))) { await releer(); await leerNumeros(); }
   };
+  /** Abre la ventana de Meta, y con lo que devuelve conecta lo que se haya elegido alli. */
+  const conMeta = async (ruta: string, extras: Record<string, unknown> | undefined, terminar: (r: Retorno) => Promise<void>) => {
+    if (conectando) return;
+    setConectando(true); setAviso(null); s.setFallo(null);
+    try {
+      const url = urlDeMeta(await s.api<AjustesDeMeta>(`${s.base}${ruta}`), extras);
+      if (!url) return setAviso("Falta configurar la app de Meta en el servidor.");
+      const r = await abrirMeta(url);
+      if (!r) return setAviso("Se cerró la ventana de Meta antes de terminar.");
+      await terminar(r);
+    } catch (e) {
+      const f = e instanceof Fallo ? e : null;
+      setAviso(f && [400, 502].includes(f.estado) && !f.codigo.startsWith("meta_")
+        ? "Meta no aceptó la conexión. Casi siempre es porque el permiso caducó: inténtalo otra vez sin hacer pausas."
+        : e instanceof Error ? e.message : "No se pudo conectar con Meta.");
+    } finally { setConectando(false); }
+  };
+  const conectarWhatsApp = (coexistencia: boolean) => conMeta("/channels/meta/setup",
+    { setup: {}, sessionInfoVersion: "3", ...(coexistencia && { featureType: "whatsapp_business_app_onboarding" }) }, async (r) => {
+      try {
+        await s.api(`${s.base}/channels/meta`, "POST", { code: r.codigo, wabaId: r.wabaId ?? null, phoneNumberId: r.phoneNumberId ?? null, coexistence: coexistencia });
+      } catch (e) {
+        if (!(e instanceof Fallo && e.codigo === "meta_number_ambiguous")) throw e;
+        setAviso("La cuenta quedó vinculada. Elige abajo el número que quieres conectar.");
+        await releer(); return leerNumeros();
+      }
+      setAviso("Listo: tu WhatsApp quedó conectado.");
+      await releer(); await leerNumeros();
+    });
+  const conectarRedes = () => conMeta("/channels/meta/social/setup", undefined, async (r) => {
+    const hechas = await s.api<{ provider: string }[]>(`${s.base}/channels/meta/social`, "POST", { code: r.codigo });
+    const nombres = [...new Set(hechas.map((c) => c.provider === "INSTAGRAM" ? "Instagram" : "Messenger"))].sort();
+    setAviso(nombres.length ? `Conectado: ${nombres.join(" y ")}.` : "No quedó ninguna cuenta conectada.");
+    await releer();
+  });
   const nombre = (c: Cuenta) => numeros.find((n) => n.channelId === c.id)?.displayNumber || c.senderRef || c.accountRef || c.name || REDES[red].titulo;
 
   return <>
@@ -101,11 +139,13 @@ function Cuentas({ red, cuentas, releer, puede }: { red: Red; cuentas: Cuenta[];
     </div>)}
 
     <Falla texto={s.fallo} />
+    {aviso && <p className="aviso-meta">{aviso}</p>}
     {puede("POST_CANALES") && <div className="botones">
       {red === "correo" ? <button className="boton principal" onClick={() => ir("complementos")}><Plus size={13} /> Conectar correo</button>
-        : red !== "web" && <button className="boton principal" onClick={() => abrirFuera(CUENTAS_EN_LA_WEB)}>Conectar en la web <ExternalLink size={12} /></button>}
-      {whatsapp && <button className="boton" onClick={() => setYCloud(true)}>Tengo YCloud</button>}
+        : whatsapp ? <button className="boton principal" disabled={conectando} onClick={() => { setAviso(null); setCreando(true); }}><Plus size={13} /> {conectando ? "Conectando…" : "Crear canal"}</button>
+        : red !== "web" && <button className="boton principal" disabled={conectando} onClick={() => void conectarRedes()}>{conectando ? "Conectando…" : "Conectar con Meta"} <ExternalLink size={12} /></button>}
     </div>}
+    {creando && <CrearCanal cerrar={() => setCreando(false)} elegir={(co) => { setCreando(false); void conectarWhatsApp(co); }} ycloud={() => { setCreando(false); setYCloud(true); }} />}
 
     {encender && <Confirmar titulo="¿Encender el agente?" detalle="Contestará solo a quien escriba aquí." accion="Encender" cerrar={() => setEncender(null)}
       hacer={() => void enviar("PUT", `/channels/${encender.id}/agent`, { enabled: true })} />}
@@ -113,6 +153,20 @@ function Cuentas({ red, cuentas, releer, puede }: { red: Red; cuentas: Cuenta[];
       hacer={() => void enviar("DELETE", `/channels/${soltar.id}`)} />}
     {ycloud && <YCloud cerrar={() => setYCloud(false)} conectado={async () => { setYCloud(false); await releer(); }} />}
   </>;
+}
+
+/** Las dos formas de agregar un número de WhatsApp, como en la web. */
+function CrearCanal({ cerrar, elegir, ycloud }: { cerrar: () => void; elegir: (coexistencia: boolean) => void; ycloud: () => void }) {
+  const opcion = (emoji: string, titulo: string, detalle: string, coexistencia: boolean) =>
+    <button className="tarjeta casilla-canal" onClick={() => elegir(coexistencia)}>
+      <span className="emoji">{emoji}</span><b>{titulo}</b><small>{detalle}</small><span className="estado bien">Comenzar</span></button>;
+  return <Ventana titulo="Crear canal" cerrar={cerrar} ancha>
+    <div className="casillas">
+      {opcion("💬", "API de WhatsApp Business", "Para empresas que atienden a muchos clientes desde aquí, con acceso por API al número.", false)}
+      {opcion("📱", "Coexistencia", "Usa la cuenta y el número que ya tienes. Tu celular sigue funcionando; tenlo a la mano.", true)}
+    </div>
+    <small>¿El número está en YCloud? <button className="enlace" onClick={ycloud}>Conéctalo con tu API key</button></small>
+  </Ventana>;
 }
 
 /** WhatsApp por YCloud: el negocio trae su propia cuenta. La clave la escribe la persona y no se guarda aqui. */

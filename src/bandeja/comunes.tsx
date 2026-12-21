@@ -75,7 +75,7 @@ export function Desplegable({ children, opciones, className = "icono", titulo }:
 /** Las ventanas abiertas: Escape solo cierra la de arriba. */
 const PILA: object[] = [];
 
-export function Ventana({ titulo, cerrar, ancha, children }: { titulo: string; cerrar: () => void; ancha?: boolean; children: ReactNode }) {
+export function Ventana({ titulo, cerrar, ancha, children }: { titulo: string; cerrar: () => void; ancha?: boolean | "mucho"; children: ReactNode }) {
   const [yo] = useState(() => ({}));
   useEffect(() => { PILA.push(yo); return () => { PILA.splice(PILA.indexOf(yo), 1); }; }, [yo]);
   useEffect(() => {
@@ -84,7 +84,7 @@ export function Ventana({ titulo, cerrar, ancha, children }: { titulo: string; c
     return () => removeEventListener("keydown", tecla, true);
   }, [cerrar, yo]);
   return <div className="velo" onMouseDown={cerrar}>
-    <div className={ancha ? "ventana ancha" : "ventana"} role="dialog" aria-label={titulo} onMouseDown={(e) => e.stopPropagation()}>
+    <div className={ancha === "mucho" ? "ventana ancha mucho" : ancha ? "ventana ancha" : "ventana"} role="dialog" aria-label={titulo} onMouseDown={(e) => e.stopPropagation()}>
       <header><b>{titulo}</b><button className="icono" aria-label="Cerrar" onClick={cerrar}><X size={15} /></button></header>
       <div>{children}</div>
     </div>

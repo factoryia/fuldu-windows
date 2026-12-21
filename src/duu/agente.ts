@@ -6,11 +6,8 @@ import { fetch as fetchNativo } from "@tauri-apps/plugin-http";
 const enApp = "__TAURI_INTERNALS__" in window;
 const DIRECCION = import.meta.env.DEV ? "/v1/messages" : "https://api.anthropic.com/v1/messages";
 
-export const MODELOS: [string, string][] = [["claude-opus-5-5", "Claude Opus 5.5 (el más capaz)"], ["claude-sonnet-5-5", "Claude Sonnet 5.5 (más económico)"]];
-export const claveDeIA = () => localStorage.getItem("ia.clave") ?? "";
-export const modeloDeIA = () => localStorage.getItem("ia.modelo") ?? MODELOS[0][0];
-/** `true`: se pregunta antes de cada clic o tecla. */
-export const preguntaTodo = () => localStorage.getItem("ia.preguntar") !== "importante";
+import { claveDeIA, modeloDeIA, preguntaTodo, proveedorActual, PROVEEDORES } from "./ia";
+const RESPUESTAS_OPENAI = "https://api.openai.com/v1/responses";
 
 /** El permiso se pide en una ventana de fuldu; si no hay quien la muestre, es no. */
 let mostrar: ((texto: string) => Promise<boolean>) | null = null;
@@ -37,13 +34,14 @@ const DE_SOLO_MIRAR = ["screenshot", "zoom", "cursor_position", "wait", "mouse_m
 type Bloque = { type: string; id?: string; name?: string; text?: string; toolset_name?: string; input?: Record<string, unknown> };
 class Detenido extends Error {}
 
-export const usaElComputadorEnInicio = () => localStorage.getItem("duu.computador") === "1" && !!claveDeIA();
+export const usaElComputadorEnInicio = () => localStorage.getItem("duu.computador") === "1" && !!proveedorActual() && PROVEEDORES[proveedorActual()!].veLaPantalla;
 let corte: AbortController | null = null;
 export const detener = () => corte?.abort();
 
 export async function usarElComputador(encargo: string, paso: (t: string) => void): Promise<string> {
-  const clave = claveDeIA();
-  if (!clave) throw new Error("Falta tu clave de IA. Ponla en Tareas programadas.");
+  const clave = claveDeIA(), proveedor = proveedorActual();
+  if (!clave || !proveedor) throw new Error("Falta tu clave de IA. Conéctala en Tareas programadas.");
+  if (!PROVEEDORES[proveedor].veLaPantalla) throw new Error(`${PROVEEDORES[proveedor].nombre} todavía no maneja el computador en Windows. Conecta una clave de Claude u OpenAI.`);
   if (ocupado) throw new Error("Ya estoy usando el computador en otra cosa.");
   ocupado = true;
   const senal = (corte = new AbortController()).signal;
@@ -67,6 +65,53 @@ export async function usarElComputador(encargo: string, paso: (t: string) => voi
     return mostrar ? await mostrar(que) : false;
   };
 
+  /** OpenAI, por Responses: una sola función «computadora» con la pantalla, el ratón y el teclado. */
+  async function conOpenAI(): Promise<string> {
+    const num = { type: "integer" }, txt = { type: "string" };
+    const herramientas = [
+      { type: "function", name: "computadora", strict: false, description: "Usa la pantalla, el ratón y el teclado de Windows. Mira con screenshot antes de actuar. x, y son píxeles de la foto que devuelve screenshot.",
+        parameters: { type: "object", required: ["accion"], properties: { accion: { type: "string", enum: ["screenshot", "left_click", "right_click", "double_click", "mouse_move", "left_click_drag", "scroll", "type", "key", "wait"] },
+          x: num, y: num, x_inicial: num, y_inicial: num, texto: txt, direccion: { type: "string", enum: ["up", "down", "left", "right"] }, cantidad: num, segundos: num } } },
+      { type: "function", name: "pedir_permiso", strict: false, description: "Pregunta a la persona antes de hacer algo que no se puede deshacer o que sale hacia otros.",
+        parameters: { type: "object", required: ["que"], properties: { que: txt } } },
+    ];
+    const hilo: Record<string, unknown>[] = [{ role: "user", content: encargo }];
+    for (let vuelta = 0; vuelta < 60; vuelta++) {
+      if (senal.aborted) throw new Detenido("La detuviste.");
+      const r = await (enApp && !import.meta.env.DEV ? fetchNativo : fetch)(RESPUESTAS_OPENAI, {
+        method: "POST", signal: senal, headers: { "content-type": "application/json", authorization: `Bearer ${clave}` },
+        body: JSON.stringify({ model: modeloDeIA(), instructions: INSTRUCCIONES, input: hilo, tools: herramientas, max_output_tokens: 16000, store: false, include: ["reasoning.encrypted_content"] }),
+      });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j) throw new Error(r.status === 401 || r.status === 403 ? "Tu clave de IA no sirve." : j?.error?.message?.slice(0, 200) ?? `La IA respondió con un error (${r.status}).`);
+      const salida: { type: string; content?: { type: string; text?: string }[]; call_id?: string; name?: string; arguments?: string }[] = j.output ?? [];
+      const partes = salida.filter((o) => o.type === "message").flatMap((o) => o.content ?? []);
+      if (partes.some((c) => c.type === "refusal")) throw new Error("La IA no quiso hacer esta tarea.");
+      if (j.status === "incomplete") throw new Error("La respuesta de la IA quedó cortada.");
+      hilo.push(...salida); // todo lo que devolvió vuelve igual
+      const pedidos = salida.filter((o) => o.type === "function_call");
+      if (!pedidos.length) return partes.map((c) => c.text ?? "").join("\n") || "Listo.";
+      let fallo = false;
+      for (const p of pedidos) {
+        if (senal.aborted) throw new Detenido("La detuviste.");
+        let d: Record<string, unknown> = {};
+        try { d = JSON.parse(p.arguments || "{}"); } catch { /* queda vacío */ }
+        let h: { texto?: string; imagen?: string; error?: string };
+        if (p.name === "pedir_permiso") h = (await preguntar(String(d.que))) ? { texto: "Sí, puede." } : { error: "La persona dijo que no." };
+        else if (p.name !== "computadora") h = { error: "Esa herramienta no existe." };
+        else if (fallo) h = { error: "No se hizo: la acción anterior falló." };
+        else {
+          const a = String(d.accion), punto = (x: unknown, y: unknown) => typeof x === "number" && typeof y === "number" ? [x, y] : undefined;
+          h = await hacer(a, { coordinate: punto(d.x, d.y), start_coordinate: punto(d.x_inicial, d.y_inicial), text: d.texto, scroll_direction: d.direccion, scroll_amount: d.cantidad, duration: d.segundos });
+          if (h.error) fallo = true;
+        }
+        hilo.push({ type: "function_call_output", call_id: p.call_id,
+          output: h.imagen ? [{ type: "input_image", image_url: `data:image/png;base64,${h.imagen}` }] : h.error ? `Error: ${h.error}` : h.texto ?? "OK" });
+      }
+    }
+    throw new Error("Dio demasiadas vueltas sin terminar. Explícale la tarea con más detalle.");
+  }
+
   async function hacer(nombre: string, datos: Record<string, unknown>) {
     if (enApp && escondida && !(await getCurrentWindow().isMinimized())) throw new Detenido("La detuviste al abrir fuldu.");
     if (preguntaTodo() && !DE_SOLO_MIRAR.includes(nombre)) {
@@ -82,6 +127,7 @@ export async function usarElComputador(encargo: string, paso: (t: string) => voi
   }
 
   try {
+    if (proveedor === "openai") return await conOpenAI();
     const mensajes: unknown[] = [{ role: "user", content: encargo }];
     for (let vuelta = 0; vuelta < 60; vuelta++) {
       if (senal.aborted) throw new Detenido("La detuviste.");

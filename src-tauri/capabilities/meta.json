@@ -1,0 +1,15 @@
+{
+  "identifier": "meta",
+  "description": "La ventana de Meta solo puede avisar a la app.",
+  "windows": [
+    "meta"
+  ],
+  "remote": {
+    "urls": [
+      "https://*.facebook.com/*"
+    ]
+  },
+  "permissions": [
+    "core:event:allow-emit"
+  ]
+}

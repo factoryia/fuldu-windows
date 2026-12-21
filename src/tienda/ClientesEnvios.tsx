@@ -1,17 +1,18 @@
 // Clientes y tarifas de envio (ClientesYEnvios.swift).
 import { useCallback, useEffect, useState } from "react";
-import { MessageSquare, Plus, User } from "lucide-react";
+import { MessageSquare, User } from "lucide-react";
 import { Confirmar, Ventana } from "../bandeja/comunes";
 import { Campo, Cargando, Casilla, Falla, Nada, useApp, useServidor } from "../paginas/comun";
 import { dinero, leerDinero, paraEditar, type Cliente, type Tarifa } from "./datos";
-import { POR_PAGINA, Paginador } from "./piezas";
+import { POR_PAGINA, Paginador, useSenal } from "./piezas";
 
-export function Clientes({ busqueda }: { busqueda: string }) {
+export function Clientes({ busqueda, nuevo = 0 }: { busqueda: string; nuevo?: number }) {
   const { puede, ir, bandeja } = useApp();
   const s = useServidor();
   const [pagina, setPagina] = useState(0);
   const [lista, setLista] = useState<{ items: Cliente[]; total: number } | null>(null);
   const [abierto, setAbierto] = useState<Cliente | null>(null);
+  useSenal(nuevo, () => setAbierto({ id: "" }));
   const cargar = useCallback(async () => {
     const q = new URLSearchParams({ page: String(pagina + 1), size: String(POR_PAGINA) });
     if (busqueda) q.set("q", busqueda);
@@ -21,16 +22,17 @@ export function Clientes({ busqueda }: { busqueda: string }) {
   useEffect(() => { const r = setTimeout(() => void cargar(), busqueda ? 300 : 0); return () => clearTimeout(r); }, [cargar]);
 
   return <>
-    {puede("POST_CLIENTES") && <button className="boton principal a-la-izquierda" onClick={() => setAbierto({ id: "" })}><Plus size={13} /> Nuevo cliente</button>}
     <Falla texto={s.fallo} />
     {!lista ? <Cargando /> : <>
-      <div className="lista">
+      <div className="tabla" style={{ "--columnas": "minmax(180px,1fr) 120px 140px 40px" } as React.CSSProperties}>
+        <div className="titulos"><span>Cliente</span><span>Ciudad</span><span>Compras</span><span>Chat</span></div>
         {!lista.items.length && <Nada>{busqueda ? "Ninguno coincide." : "Aquí quedan quienes compran en tu tienda, y los que añadas."}</Nada>}
-        {lista.items.map((c) => <div key={c.id} className="fila renglon">
-          <button className="fila crece" onClick={() => setAbierto(c)}><span className="inicial"><User size={15} /></span>
-            <span className="crece columna-chica"><b>{c.name || "Sin nombre"}</b><small>{[c.phone, c.type?.name].filter(Boolean).join(" · ")}</small></span>
-            <small>{c.city || "—"}</small><small className="valor">{c.orders?.count ? `${c.orders.count} · ${dinero(c.orders.paidCents)}` : "—"}</small></button>
-          {c.conversationId ? <button className="icono" title="Ir al chat" aria-label="Ir al chat" onClick={async () => { if (await bandeja.abrirPorId(c.conversationId!)) ir("bandeja"); }}><MessageSquare size={13} /></button> : <span className="icono" />}
+        {lista.items.map((c) => <div key={c.id} className="fila-tabla clicable" role="button" tabIndex={0} onClick={() => setAbierto(c)} onKeyDown={(e) => { if (e.key === "Enter") setAbierto(c); }}>
+          <span className="producto"><span className="inicial"><User size={15} strokeWidth={1.5} /></span>
+            <span className="columna-chica"><b>{c.name || "Sin nombre"}</b><small>{[c.phone, c.type?.name].filter(Boolean).join(" · ")}</small></span></span>
+          <span className="apagado">{c.city || "—"}</span>
+          <span className="apagado">{c.orders?.count ? `${c.orders.count} · ${dinero(c.orders.paidCents)}` : "—"}</span>
+          <span>{c.conversationId && <button className="icono" title="Ir al chat" aria-label="Ir al chat" onClick={async (e) => { e.stopPropagation(); if (await bandeja.abrirPorId(c.conversationId!)) ir("bandeja"); }}><MessageSquare size={13} /></button>}</span>
         </div>)}
       </div>
       <Paginador pagina={pagina} total={lista.total} que="clientes" ir={setPagina} />
@@ -57,19 +59,19 @@ function EditorDeCliente({ cliente, cerrar, listo }: { cliente: Cliente; cerrar:
     <Campo titulo="Nombre" {...campo("name")} /><Campo titulo="Celular" guia="+57 300 000 0000" {...campo("phone")} /><Campo titulo="Correo" {...campo("email")} />
     <Campo titulo="Cédula o NIT" {...campo("document")} /><Campo titulo="Dirección" {...campo("address")} /><Campo titulo="Ciudad" {...campo("city")} />
     <Falla texto={s.fallo} />
-    <footer><button className="boton" onClick={cerrar}>Cancelar</button>
-      <button className="boton principal" disabled={s.cargando || !c.name?.trim() || !puede(nuevo ? "POST_CLIENTES" : "PUT_CLIENTES")} onClick={guardar}>Guardar</button></footer>
+    <footer><button className="boton oscuro" disabled={s.cargando || !c.name?.trim() || !puede(nuevo ? "POST_CLIENTES" : "PUT_CLIENTES")} onClick={guardar}>Guardar</button></footer>
   </Ventana>;
 }
 
 const lugar = (t: Tarifa) => [t.municipality, t.department, t.zone].filter(Boolean).join(", ") || "Todo el país";
 const CAMPOS_DE_TARIFA = ["municipality", "department", "amountCents", "weightOperator", "weightGrams", "freeFromCents", "zone", "zoneCriteria", "surchargeCents", "deliveryTime", "cardOnDelivery", "qrOnDelivery", "active"];
 
-export function Envios() {
+export function Envios({ nuevo = 0 }: { nuevo?: number }) {
   const { puede } = useApp();
   const s = useServidor();
   const [tarifas, setTarifas] = useState<Tarifa[] | null>(null);
   const [abierta, setAbierta] = useState<number | null>(null);
+  useSenal(nuevo, () => setAbierta(-1));
   useEffect(() => { void s.hacer(async () => setTarifas(await s.api(`${s.base}/shipping-rates`))); }, []);
   /** El servidor guarda la tabla entera: se manda completa, con lo que no se muestra igual que llego. */
   const guardar = (nuevas: Tarifa[]) => s.hacer(async () => setTarifas(await s.api(`${s.base}/shipping-rates`, "PUT", {
@@ -77,12 +79,12 @@ export function Envios() {
   })));
   if (!tarifas) return s.fallo ? <Falla texto={s.fallo} /> : <Cargando />;
   return <>
-    {puede("POST_ENVIOS") && <button className="boton principal a-la-izquierda" onClick={() => setAbierta(-1)}><Plus size={13} /> Nuevo envío</button>}
-    <div className="lista">
+    <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 110px 110px 100px" } as React.CSSProperties}>
+      <div className="titulos"><span>Destino</span><span>Entrega</span><span>Gratis desde</span><span>Valor</span></div>
       {!tarifas.length && <Nada>Sin tarifas, cada pedido queda con el envío «por confirmar». Añade cuánto cobras por ciudad o departamento.</Nada>}
-      {tarifas.map((t, i) => <button key={i} className="fila renglon" style={{ opacity: t.active === false ? 0.45 : 1 }} onClick={() => setAbierta(i)}>
-        <b className="crece">{lugar(t)}{t.active === false && " (apagada)"}</b><small>{t.deliveryTime || "—"}</small>
-        <small>{t.freeFromCents != null ? `Gratis desde ${dinero(t.freeFromCents)}` : ""}</small><span className="valor">{t.amountCents != null ? dinero(t.amountCents) : "Por confirmar"}</span></button>)}
+      {tarifas.map((t, i) => <button key={i} style={{ opacity: t.active === false ? 0.45 : 1 }} onClick={() => setAbierta(i)}>
+        <span><b>{lugar(t)}{t.active === false && " (apagada)"}</b></span><span className="apagado">{t.deliveryTime || "—"}</span>
+        <span className="apagado">{t.freeFromCents != null ? dinero(t.freeFromCents) : "—"}</span><span>{t.amountCents != null ? dinero(t.amountCents) : "Por confirmar"}</span></button>)}
     </div>
     {abierta != null && <EditorDeTarifa tarifa={tarifas[abierta]} fallo={s.fallo} cerrar={() => setAbierta(null)}
       guardar={async (t) => { const todas = [...tarifas]; if (!t) todas.splice(abierta, 1); else if (abierta < 0) todas.push(t); else todas[abierta] = t; if (await guardar(todas)) setAbierta(null); }} />}
@@ -106,8 +108,7 @@ function EditorDeTarifa({ tarifa, fallo, cerrar, guardar }: { tarifa?: Tarifa; f
       <Falla texto={aviso ?? fallo} />
       <footer>
         {tarifa && puede("DELETE_ENVIOS") && <button className="enlace rojo" onClick={() => setQuitar(true)}>Eliminar</button>}<span className="crece" />
-        <button className="boton" onClick={cerrar}>Cancelar</button>
-        <button className="boton principal" disabled={!puede(tarifa ? "PUT_ENVIOS" : "POST_ENVIOS")} onClick={() => {
+        <button className="boton oscuro" disabled={!puede(tarifa ? "PUT_ENVIOS" : "POST_ENVIOS")} onClick={() => {
           if ((valor && leerDinero(valor) == null) || (gratis && leerDinero(gratis) == null)) return setAviso("Revisa los valores: solo números.");
           void guardar({ ...t, amountCents: leerDinero(valor) ?? undefined, freeFromCents: leerDinero(gratis) ?? undefined });
         }}>Guardar</button>

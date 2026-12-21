@@ -34,19 +34,21 @@ export function Categorias() {
     // Sin el padre, el servidor la pasa a principal.
     if (name && await l.cambiar(e.id ? "PUT" : "POST", e.id ? `/categories/${e.id}` : "/categories", { name, ...(e.padre ? { parentId: e.padre } : {}) })) setEditando(null);
   };
-  const fila = (c: Categoria, hija: boolean) => <div key={c.id} className="fila renglon">
-    <span className="crece" style={{ paddingLeft: hija ? 24 : 0, fontWeight: hija ? 400 : 600 }}>{c.name}</span><small>{c.products ?? 0} productos</small>
-    {editable && <>{!hija ? <button className="icono" aria-label="Añadir dentro" title="Añadir dentro" onClick={() => setEditando({ padre: c.id, nombre: "" })}><Plus size={13} /></button> : <span className="icono" />}
+  const fila = (c: Categoria, hija: boolean) => <div key={c.id} className="fila-tabla">
+    <span><b style={{ paddingLeft: hija ? 24 : 0, fontWeight: hija ? 400 : 500 }}>{c.name}</b></span><span className="apagado">{c.products ?? 0}</span>
+    <span className="acciones-fila">{editable && <>{!hija && <button className="icono" aria-label="Añadir dentro" title="Añadir dentro" onClick={() => setEditando({ padre: c.id, nombre: "" })}><Plus size={13} /></button>}
       <button className="icono" aria-label="Cambiar nombre" title="Cambiar nombre" onClick={() => setEditando({ id: c.id, padre: c.parentId, nombre: c.name })}><Pencil size={12} /></button>
-      <button className="icono" aria-label="Eliminar" title="Eliminar" onClick={() => setBorrar(c)}><Trash2 size={12} /></button></>}
+      <button className="icono" aria-label="Eliminar" title="Eliminar" onClick={() => setBorrar(c)}><Trash2 size={12} /></button></>}</span>
   </div>;
   return <>
-    <Cabeza fallo={l.s.fallo} boton={editable && "Nueva categoría"} accion={() => setEditando({ nombre: "" })} />
-    {!l.datos ? <Cargando /> : <div className="lista">{!l.datos.length && <Nada>Todavía no hay categorías.</Nada>}{l.datos.map((c) => [fila(c, false), ...(c.children ?? []).map((h) => fila(h, true))])}</div>}
+    <Cabeza explica="Cómo se agrupan tus productos en la tienda. Hasta dos niveles." fallo={l.s.fallo} boton={editable && "Nueva categoría"} accion={() => setEditando({ nombre: "" })} />
+    {!l.datos ? <Cargando /> : <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 100px 100px" } as React.CSSProperties}>
+      <div className="titulos"><span>Categoría</span><span>Productos</span><span /></div>
+      {!l.datos.length && <Nada>Todavía no hay categorías.</Nada>}{l.datos.map((c) => [fila(c, false), ...(c.children ?? []).map((h) => fila(h, true))])}</div>}
     {editando && <Ventana titulo={editando.id ? "Cambiar el nombre" : "Nueva categoría"} cerrar={() => setEditando(null)}>
       <Campo titulo="Nombre" valor={editando.nombre} cambiar={(nombre) => setEditando({ ...editando, nombre })} />
       <Falla texto={l.s.fallo} />
-      <footer><button className="boton" onClick={() => setEditando(null)}>Cancelar</button><button className="boton principal" disabled={!editando.nombre.trim() || l.s.cargando} onClick={() => void guardar()}>Guardar</button></footer>
+      <footer><button className="boton oscuro" disabled={!editando.nombre.trim() || l.s.cargando} onClick={() => void guardar()}>Guardar</button></footer>
     </Ventana>}
     {borrar && <Confirmar titulo={`¿Eliminar «${borrar.name}»?`} detalle="Los productos no se borran." accion="Eliminar" cerrar={() => setBorrar(null)} hacer={() => void l.cambiar("DELETE", `/categories/${borrar.id}`)} />}
   </>;
@@ -60,10 +62,12 @@ export function Colecciones({ busqueda }: { busqueda: string }) {
   const [abierta, setAbierta] = useState<{ original?: Coleccion } | null>(null);
   const lista = l.datos?.filter((c) => !busqueda || coincide(c.name, busqueda));
   return <>
-    <Cabeza fallo={l.s.fallo} boton={puede("POST_COLECCIONES") && "Nueva colección"} accion={() => setAbierta({})} />
-    {!lista ? <Cargando /> : <div className="lista">{!lista.length && <Nada>Todavía no hay colecciones.</Nada>}
-      {lista.map((c) => <button key={c.id} className="fila renglon" onClick={() => setAbierta({ original: c })}>
-        <span className="crece columna-chica"><b>{c.name}</b><small>{c.description}</small></span><small>{c.productIds?.length ?? 0} productos</small><small>{c.published === false ? "Oculta" : "Visible"}</small></button>)}
+    <Cabeza explica="Grupos que armas a mano: novedades, regalos, lo de temporada." fallo={l.s.fallo} boton={puede("POST_COLECCIONES") && "Nueva colección"} accion={() => setAbierta({})} />
+    {!lista ? <Cargando /> : <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 100px 110px" } as React.CSSProperties}>
+      <div className="titulos"><span>Colección</span><span>Productos</span><span>En la tienda</span></div>
+      {!lista.length && <Nada>Todavía no hay colecciones.</Nada>}
+      {lista.map((c) => <button key={c.id} onClick={() => setAbierta({ original: c })}>
+        <span className="columna-chica"><b>{c.name}</b>{c.description && <small>{c.description}</small>}</span><span className="apagado">{c.productIds?.length ?? 0}</span><span className="apagado">{c.published === false ? "Oculta" : "Visible"}</span></button>)}
     </div>}
     {abierta && <EditorDeColeccion original={abierta.original} cerrar={() => { setAbierta(null); void l.leer(); }} />}
   </>;
@@ -92,8 +96,7 @@ function EditorDeColeccion({ original, cerrar }: { original?: Coleccion; cerrar:
       <SelectorDeProductos elegidos={elegidos} cambiar={setElegidos} />
       <Falla texto={s.fallo} />
       <footer>{original && puede("DELETE_COLECCIONES") && <button className="enlace rojo" onClick={() => setBorrar(true)}>Eliminar</button>}<span className="crece" />
-        <button className="boton" onClick={cerrar}>Cancelar</button>
-        <button className="boton principal" disabled={s.cargando || !nombre.trim() || !puede(original ? "PUT_COLECCIONES" : "POST_COLECCIONES")} onClick={() => void guardar()}>Guardar</button></footer>
+        <button className="boton oscuro" disabled={s.cargando || !nombre.trim() || !puede(original ? "PUT_COLECCIONES" : "POST_COLECCIONES")} onClick={() => void guardar()}>Guardar</button></footer>
     </Ventana>
     {borrar && <Confirmar titulo="¿Eliminar la colección?" detalle="Los productos no se borran." accion="Eliminar" cerrar={() => setBorrar(false)}
       hacer={async () => { if (await s.hacer(() => s.api(`${s.base}/collections/${original!.id}`, "DELETE"))) cerrar(); }} />}
@@ -113,14 +116,15 @@ export function Promociones({ busqueda }: { busqueda: string }) {
   const [creando, setCreando] = useState(false);
   const [borrar, setBorrar] = useState<Promocion | null>(null);
   return <>
-    <Cabeza fallo={l.s.fallo} boton={puede("POST_PROMOCIONES") && "Nueva promoción"} accion={() => setCreando(true)} />
-    {!l.datos ? <Cargando /> : <div className="lista">{!l.datos.length && <Nada>Todavía no hay promociones.</Nada>}
-      {l.datos.map((p) => <div key={p.id} className="fila renglon">
-        <span className="crece columna-chica"><b>{p.name}</b><small>{descuento(p)} · {p.productCount ?? 0} productos · {p.startsOn ?? "ya"} → {p.endsOn ?? "sin fin"}</small></span>
-        <small>{ESTADOS_DE_PROMO[p.status ?? ""] ?? (p.active ? "Activa" : "Apagada")}</small>
-        {puede("PUT_PROMOCIONES") && <input type="checkbox" role="switch" className="interruptor" aria-label="Activa" checked={p.active ?? false} onChange={(e) => void l.cambiar("PUT", `/promotions/${p.id}`, { change: { active: e.target.checked } })} />}
-        {puede("DELETE_PROMOCIONES") && <button className="icono" aria-label="Eliminar" onClick={() => setBorrar(p)}><Trash2 size={12} /></button>}
-      </div>)}
+    <Cabeza explica="Descuentos por porcentaje o por valor, con fechas." fallo={l.s.fallo} boton={puede("POST_PROMOCIONES") && "Nueva promoción"} accion={() => setCreando(true)} />
+    {!l.datos ? <Cargando /> : <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 80px 150px 80px 80px" } as React.CSSProperties}>
+      <div className="titulos"><span>Promoción</span><span>Productos</span><span>Vigencia</span><span>Estado</span><span /></div>
+      {!l.datos.length && <Nada>Todavía no hay promociones.</Nada>}
+      {l.datos.map((p) => { const estado = ESTADOS_DE_PROMO[p.status ?? ""] ?? (p.active ? "Activa" : "Apagada"); return <div key={p.id} className="fila-tabla">
+        <span className="columna-chica"><b>{p.name}</b><small>{descuento(p)}</small></span><span className="apagado">{p.productCount ?? 0}</span>
+        <span className="apagado">{p.startsOn ?? "ya"} → {p.endsOn ?? "sin fin"}</span><span className={estado === "Activa" ? "bien" : "apagado"}>{estado}</span>
+        <span className="acciones-fila">{puede("PUT_PROMOCIONES") && <input type="checkbox" role="switch" className="interruptor" aria-label="Activa" checked={p.active ?? false} onChange={(e) => void l.cambiar("PUT", `/promotions/${p.id}`, { change: { active: e.target.checked } })} />}
+          {puede("DELETE_PROMOCIONES") && <button className="icono" aria-label="Eliminar" title="Eliminar" onClick={() => setBorrar(p)}><Trash2 size={12} /></button>}</span></div>; })}
     </div>}
     {creando && <NuevaPromocion cerrar={() => { setCreando(false); void l.leer(); }} />}
     {borrar && <Confirmar titulo={`¿Eliminar «${borrar.name}»?`} detalle="Los productos vuelven a su precio." accion="Eliminar" cerrar={() => setBorrar(null)} hacer={() => void l.cambiar("DELETE", `/promotions/${borrar.id}`)} />}
@@ -177,7 +181,7 @@ function NuevaPromocion({ cerrar }: { cerrar: () => void }) {
     {revision && <div className="tarjeta columna-chica"><b>{revision.counts?.conflicting ?? 0} de {revision.counts?.total ?? 0} productos ya tienen otra promoción.</b>
       <div className="botones"><button className="boton" onClick={() => void crear(revision, "EXCLUDE")}>Dejar esos como están</button><button className="boton" onClick={() => void crear(revision, "REPLACE")}>Cambiarles a esta</button></div></div>}
     <Falla texto={aviso ?? s.fallo} />
-    <footer><button className="boton" onClick={cerrar}>Cancelar</button><button className="boton principal" disabled={s.cargando} onClick={revisar}>Crear y activar</button></footer>
+    <footer><button className="boton oscuro" disabled={s.cargando} onClick={revisar}>Crear y activar</button></footer>
   </Ventana>;
 }
 
@@ -187,11 +191,13 @@ export function Prioridades() {
   const { puede } = useApp();
   const l = useLista<{ brands: Marca[] }>("/catalog-priorities");
   return <>
-    <Cabeza fallo={l.s.fallo} />
-    {!l.datos ? <Cargando /> : <div className="lista">{!l.datos.brands.length && <Nada>Aparecen cuando tus productos tengan marca.</Nada>}
-      {l.datos.brands.map((m) => <div key={m.key} className="fila renglon"><b className="crece">{m.label}</b><small>{m.products ?? 0} productos</small>
-        <input type="checkbox" role="switch" className="interruptor" aria-label={`${m.label} primero`} checked={m.prioritized} disabled={!puede("PUT_PRIORIDADES")}
-          onChange={(e) => void l.s.hacer(async () => l.setDatos(await l.s.api(`${l.s.base}/catalog-priorities/brands`, "PUT", { brand: m.label, prioritized: e.target.checked })))} /></div>)}
+    <Cabeza explica="Las marcas que tu agente y tu tienda muestran primero." fallo={l.s.fallo} />
+    {!l.datos ? <Cargando /> : <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 100px 70px" } as React.CSSProperties}>
+      <div className="titulos"><span>Marca</span><span>Productos</span><span>Primero</span></div>
+      {!l.datos.brands.length && <Nada>Aparecen cuando tus productos tengan marca.</Nada>}
+      {l.datos.brands.map((m) => <div key={m.key} className="fila-tabla"><span><b>{m.label}</b></span><span className="apagado">{m.products ?? 0}</span>
+        <span><input type="checkbox" role="switch" className="interruptor" aria-label={`${m.label} primero`} checked={m.prioritized} disabled={!puede("PUT_PRIORIDADES")}
+          onChange={(e) => void l.s.hacer(async () => l.setDatos(await l.s.api(`${l.s.base}/catalog-priorities/brands`, "PUT", { brand: m.label, prioritized: e.target.checked })))} /></span></div>)}
     </div>}
   </>;
 }
@@ -206,12 +212,14 @@ export function Condiciones() {
   const l = useLista<Condicion[]>("/commercial-conditions");
   const [abierta, setAbierta] = useState<{ original?: Condicion } | null>(null);
   return <>
-    <Cabeza fallo={l.s.fallo} boton={puede("POST_CONDICIONES_COMERCIALES") && "Nueva condición"} accion={() => setAbierta({})} />
-    {!l.datos ? <Cargando /> : <div className="lista">{!l.datos.length && <Nada>Todavía no hay condiciones.</Nada>}
-      {l.datos.map((c) => <div key={c.id} className="fila renglon">
-        <button className="fila crece" onClick={() => setAbierta({ original: c })}><b className="crece">{c.name}</b><small>Primera compra {dinero(c.initialMinimumCents ?? 0)}</small><small>{c.tiers?.length ?? 0} escalones</small></button>
-        <input type="checkbox" role="switch" className="interruptor" aria-label="Activa" checked={c.active ?? false} disabled={!puede("STATUS_CONDICIONES_COMERCIALES")}
-          onChange={(e) => void l.cambiar("POST", `/commercial-conditions/${c.id}/status`, { active: e.target.checked, version: c.version ?? 1 })} /></div>)}
+    <Cabeza explica="Mínimos de compra y descuentos por volumen." fallo={l.s.fallo} boton={puede("POST_CONDICIONES_COMERCIALES") && "Nueva condición"} accion={() => setAbierta({})} />
+    {!l.datos ? <Cargando /> : <div className="tabla" style={{ "--columnas": "minmax(160px,1fr) 120px 80px 60px" } as React.CSSProperties}>
+      <div className="titulos"><span>Condición</span><span>Primera compra</span><span>Escalones</span><span>Activa</span></div>
+      {!l.datos.length && <Nada>Todavía no hay condiciones.</Nada>}
+      {l.datos.map((c) => <div key={c.id} className="fila-tabla clicable" role="button" tabIndex={0} onClick={() => setAbierta({ original: c })} onKeyDown={(e) => { if (e.key === "Enter") setAbierta({ original: c }); }}>
+        <span><b>{c.name}</b></span><span className="apagado">{dinero(c.initialMinimumCents ?? 0)}</span><span className="apagado">{c.tiers?.length ?? 0}</span>
+        <span onClick={(e) => e.stopPropagation()}><input type="checkbox" role="switch" className="interruptor" aria-label="Activa" checked={c.active ?? false} disabled={!puede("STATUS_CONDICIONES_COMERCIALES")}
+          onChange={(e) => void l.cambiar("POST", `/commercial-conditions/${c.id}/status`, { active: e.target.checked, version: c.version ?? 1 })} /></span></div>)}
     </div>}
     {abierta && <EditorDeCondicion original={abierta.original} cerrar={() => { setAbierta(null); void l.leer(); }} />}
   </>;
@@ -261,6 +269,6 @@ function EditorDeCondicion({ original: o, cerrar }: { original?: Condicion; cerr
       <button className="icono" aria-label="Quitar escalón" onClick={() => pon("escalones")(b.escalones.filter((_, j) => j !== i))}><X size={12} /></button></div>)}
     {b.escalones.length < 10 && <button className="pastilla a-la-izquierda" onClick={() => pon("escalones")([...b.escalones, { nombre: "", desde: "", porcentaje: "" }])}>Añadir escalón</button>}
     <Falla texto={aviso ?? s.fallo} />
-    <footer><button className="boton" onClick={cerrar}>Cancelar</button><button className="boton principal" disabled={s.cargando || !puede(o ? "PUT_CONDICIONES_COMERCIALES" : "POST_CONDICIONES_COMERCIALES")} onClick={guardar}>Guardar</button></footer>
+    <footer><button className="boton oscuro" disabled={s.cargando || !puede(o ? "PUT_CONDICIONES_COMERCIALES" : "POST_CONDICIONES_COMERCIALES")} onClick={guardar}>Guardar</button></footer>
   </Ventana>;
 }
